@@ -136,7 +136,8 @@ jobs:
 
   deploy:
     # Solo en push a main o lanzado a mano; update.yml publica por su cuenta.
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    # (inputs.ref vacío = no lo ha llamado update.yml)
+    if: inputs.ref == '' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: build
     runs-on: ubuntu-latest
     permissions:
