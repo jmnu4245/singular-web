@@ -2,7 +2,6 @@
   "name": "singular-web",
   "private": true,
   "license": "GPL-3.0-or-later",
-  "type": "module",
   "scripts": {
     "test": "node test/notebooks.mjs test/cases/*.ipynb && node test/browser.mjs site"
   },
