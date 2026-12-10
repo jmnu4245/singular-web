@@ -75,7 +75,11 @@ LIBS=(
   omalloc/.libs/libomalloc.a
   resources/.libs/libsingular_resources.a
 )
-for m in ${MODULES//,/ }; do LIBS+=("Singular/dyn_modules/$m/.libs/$m.a"); done
+# Según la versión de libtool el módulo se llama m.a o libm.a.
+for m in ${MODULES//,/ }; do
+  d="Singular/dyn_modules/$m/.libs"
+  if [[ -f "$d/lib$m.a" ]]; then LIBS+=("$d/lib$m.a"); else LIBS+=("$d/$m.a"); fi
+done
 for f in "${LIBS[@]}"; do [[ -f "$f" ]] || { echo "FALTA $f"; ls "$(dirname "$f")"; exit 1; }; done
 
 INC=(-I"$SRC" -I"$SRC/libpolys" -I"$SRC/factory/include" -I"$SRC/factory" -I"$B" -I"$B/libpolys" -I"$B/factory/include" -I"$B/factory" -I"$SRC/kernel" -I"$PREFIX/include")

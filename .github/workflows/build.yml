@@ -47,19 +47,22 @@ jobs:
           echo "singular=singular-$SINGULAR_TAG-$deps-${{ hashFiles('build/singular.sh', 'build/Dockerfile') }}" >> "$GITHUB_OUTPUT"
 
       - name: Caché de emscripten (bibliotecas del sistema)
-        uses: actions/cache@v4
+        id: cache-emcache
+        uses: actions/cache/restore@v4
         with:
           path: extern/emcache
           key: ${{ steps.keys.outputs.emcache }}
 
       - name: Caché de dependencias (GMP, MPFR, FLINT)
-        uses: actions/cache@v4
+        id: cache-deps
+        uses: actions/cache/restore@v4
         with:
           path: extern/prefix
           key: ${{ steps.keys.outputs.deps }}
 
       - name: Caché de Singular (fuente y objetos)
-        uses: actions/cache@v4
+        id: cache-singular
+        uses: actions/cache/restore@v4
         with:
           path: |
             extern/Singular
@@ -69,6 +72,21 @@ jobs:
       - name: Dependencias → wasm
         run: build/run.sh deps.sh
 
+      # Se guardan en cuanto están: si luego falla Singular no hay que repetirlas.
+      - name: Guardar caché de emscripten
+        if: steps.cache-emcache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: extern/emcache
+          key: ${{ steps.keys.outputs.emcache }}
+
+      - name: Guardar caché de dependencias
+        if: steps.cache-deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: extern/prefix
+          key: ${{ steps.keys.outputs.deps }}
+
       - name: Singular → wasm
         # El ejecutable de autotools no enlaza (no lo usamos): los errores que
         # importan son los del enlace final, que deja dist/singular.wasm.
@@ -76,6 +94,17 @@ jobs:
           build/run.sh singular.sh > singular.log 2>&1 || true
           tail -5 singular.log
           test -f dist/singular.wasm
+
+      # Los objetos de Singular se guardan aunque falle el enlace final (p. ej. al
+      # tocar src/glue.cc): la siguiente vez solo se recompila lo que cambie.
+      - name: Guardar caché de Singular
+        if: always() && steps.cache-singular.outputs.cache-hit != 'true' && hashFiles('extern/work/singular/config.status') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            extern/Singular
+            extern/work/singular
+          key: ${{ steps.keys.outputs.singular }}
 
       - name: Montar la web
         run: build/site.sh
