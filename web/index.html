@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Singular en el navegador</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22><text y=%2213%22 font-size=%2214%22>∂</text></svg>">
+<script defer src="https://cdn.jsdelivr.net/npm/marked@14.1.3/marked.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<header>
+  <div class="title">
+    <strong>Singular</strong> <span class="sub">en el navegador</span>
+    <span id="nbname" class="nbname"></span>
+  </div>
+  <nav>
+    <button id="b-open" title="Abrir un cuaderno .ipynb">Abrir</button>
+    <button id="b-save" title="Descargar como .ipynb">Descargar</button>
+    <button id="b-new" title="Cuaderno vacío">Nuevo</button>
+    <span class="sep"></span>
+    <button id="b-runall" title="Ejecutar todas las celdas">▶▶ Todo</button>
+    <button id="b-stop" title="Detener (reinicia Singular)">■ Detener</button>
+    <button id="b-restart" title="Reiniciar Singular (borra variables)">↻ Reiniciar</button>
+    <span id="status" class="status loading">cargando Singular…</span>
+  </nav>
+  <input id="file" type="file" accept=".ipynb,.sing,.txt" hidden>
+</header>
+
+<main id="nb"></main>
+
+<div class="add">
+  <button id="b-addcode">+ Código</button>
+  <button id="b-addmd">+ Texto</button>
+</div>
+
+<footer>
+  Singular se ejecuta entero en tu navegador (WebAssembly): no se envía nada a ningún servidor.
+  <kbd>Mayús</kbd>+<kbd>Intro</kbd> ejecuta la celda y pasa a la siguiente;
+  <kbd>Ctrl</kbd>+<kbd>Intro</kbd> la ejecuta sin moverse. Doble clic en un texto para editarlo.
+  · <a href="https://www.singular.uni-kl.de/Manual/latest/index.htm" target="_blank" rel="noopener">Manual de Singular</a>
+</footer>
+</body>
+</html>
