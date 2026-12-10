@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 jmnu4245 — https://github.com/jmnu4245/singular-web
 // Pegamento entre Singular y JavaScript.
 //
 //   sw_init()      arranca el intérprete (una vez).
@@ -67,6 +69,7 @@ EMSCRIPTEN_KEEPALIVE int sw_init(void)
   currentVoice = feInitStdin(NULL);
   fe_fgets_stdin = fe_fgets_dummy;
 
+
   PrintS_callback = cb_out;
   WerrorS_callback = cb_err;
   WarnS_callback = cb_warn;
@@ -87,6 +90,18 @@ EMSCRIPTEN_KEEPALIVE int sw_eval(const char *code)
   had_error = 0;
   errorreported = 0;
   inerror = 0;
+  // Tras un error el parser lee EOF de la voz base y Singular la destruye
+  // (currentVoice queda en NULL): se vuelve a crear.
+  if (currentVoice == NULL) currentVoice = feInitStdin(NULL);
+  // Los errores dirán «in or before celda line N» (y no «STDIN line -2»).
+  // El nombre se toma de la voz base; newBuffer(BT_execute) resta 2 a la línea.
+  if (currentVoice != NULL && currentVoice->prev == NULL
+      && (currentVoice->filename == NULL || strcmp(currentVoice->filename, "celda") != 0))
+  {
+    if (currentVoice->filename != NULL) omFree(currentVoice->filename);
+    currentVoice->filename = omStrDup("celda");
+  }
+  yylineno = 3;
   newBuffer(s, BT_execute);
   int err = yyparse();
   int failed = (err != 0) || had_error || (errorreported != 0) || (inerror != 0);

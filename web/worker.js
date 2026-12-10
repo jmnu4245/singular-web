@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 jmnu4245 — https://github.com/jmnu4245/singular-web
 // Web Worker: carga Singular (WebAssembly) y ejecuta celdas.
 // Mensajes de entrada:  {type:'run', id, code}
 // Mensajes de salida:   {type:'ready', ms} | {type:'out', id, kind, text}
@@ -28,7 +30,9 @@ function flush() {
 const t0 = performance.now();
 createSingular({
   swEmit: (kind, text) => emit(['out', 'err', 'warn'][kind] || 'out', kind ? text + '\n' : text),
-  print: (t) => emit('out', t + '\n'),
+  // Avisos internos de Emscripten (p. ej. al cargar una .lib de un servidor que
+  // comprime, como GitHub Pages): a la consola, no a la celda.
+  print: (t) => (/^LazyFiles /.test(t) ? console.debug(t) : emit('out', t + '\n')),
   printErr: (t) => emit('err', t + '\n'),
 }).then(async (m) => {
   mod = m;

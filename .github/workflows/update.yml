@@ -1,0 +1,92 @@
+# Cada lunes busca versiones nuevas de Singular, GMP, MPFR y FLINT.
+# Si hay alguna: la sube a la rama auto-update, la compila y prueba con build.yml,
+# y si todo pasa la lleva a main y publica la web. Si algo falla, abre (o comenta)
+# un issue con el enlace a la ejecución: ahí hay que intervenir a mano.
+#
+# emsdk no se actualiza solo (ver build/check-updates.py).
+name: Buscar versiones nuevas
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+  issues: write
+
+concurrency:
+  group: update
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      changes: ${{ steps.check.outputs.changes }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Comprobar versiones
+        id: check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          changes="$(python3 build/check-updates.py)"
+          if [ -z "$changes" ]; then echo "Todo al día."; exit 0; fi
+          echo "$changes"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B auto-update
+          git commit -am "Actualizar: $(echo "$changes" | paste -sd ',' | sed 's/,/, /g')"
+          git push -f origin auto-update
+          { echo "changes<<FIN"; echo "$changes"; echo "FIN"; } >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    if: needs.check.outputs.changes != ''
+    uses: ./.github/workflows/build.yml
+    with:
+      ref: auto-update
+
+  merge:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Llevar la actualización a main
+        # Solo avance rápido: si main ha cambiado entretanto, falla y avisa.
+        run: |
+          git fetch origin auto-update
+          git push origin origin/auto-update:main
+          git push origin --delete auto-update
+
+  deploy:
+    needs: merge
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  report:
+    needs: [check, build, merge, deploy]
+    if: failure()
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Abrir o comentar el issue
+        run: |
+          run="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          body=$(printf 'La actualización automática ha fallado.\n\nCambios:\n```\n%s\n```\nEjecución: %s\n\nLa rama `auto-update` tiene la versión que no compila o no pasa las pruebas. Si es un cambio de API o una dependencia nueva, hay que tocar `build/` o `src/glue.cc` a mano.' "${{ needs.check.outputs.changes }}" "$run")
+          gh label create actualizacion-fallida --color B60205 --description "La actualización automática no compila o no pasa las pruebas" 2>/dev/null || true
+          n=$(gh issue list --label actualizacion-fallida --state open --json number --jq '.[0].number')
+          if [ -n "$n" ]; then gh issue comment "$n" --body "$body"
+          else gh issue create --title "La actualización automática ha fallado" --label actualizacion-fallida --body "$body"; fi

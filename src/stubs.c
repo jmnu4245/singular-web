@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 jmnu4245 — https://github.com/jmnu4245/singular-web
 // Semáforos con nombre: Singular los usa para procesos en paralelo
 // (links ssi, parallel.lib), que no existen en el navegador. Basta con
 // que el enlazador los encuentre; con un solo proceso nunca se bloquean.

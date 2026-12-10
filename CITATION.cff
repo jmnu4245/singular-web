@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "Si usas este proyecto (en clase, en unos apuntes o en un trabajo), cítalo así, por favor."
+title: "Singular en el navegador: Singular compilado a WebAssembly con cuadernos tipo Jupyter"
+type: software
+authors:
+  - alias: jmnu4245
+repository-code: "https://github.com/jmnu4245/singular-web"
+url: "https://jmnu4245.github.io/singular-web/"
+license: GPL-3.0-or-later
+keywords: [Singular, WebAssembly, computer algebra, Jupyter, commutative algebra]
+references:
+  - type: software
+    title: "Singular: A computer algebra system for polynomial computations"
+    authors:
+      - family-names: Decker
+        given-names: Wolfram
+      - family-names: Greuel
+        given-names: Gert-Martin
+      - family-names: Pfister
+        given-names: Gerhard
+      - family-names: Schönemann
+        given-names: Hans
+    url: "https://www.singular.uni-kl.de"

@@ -9,16 +9,22 @@ WORK="$ROOT/extern/work"
 PREFIX="$ROOT/extern/prefix"
 JOBS=${JOBS:-$(nproc)}
 
-GMP_V=6.3.0
-MPFR_V=4.2.1
-FLINT_V=3.1.3
+source "$ROOT/versions.env"
+# Si cambia una versión, se recompila desde cero (prefix con marca de versión).
+STAMP="$PREFIX/.versions"
+WANT="gmp=$GMP_V mpfr=$MPFR_V flint=$FLINT_V emsdk=$EMSDK_V"
+if [[ -f "$STAMP" && "$(cat "$STAMP")" != "$WANT" ]]; then
+  echo "Versiones cambiadas: recompilando dependencias"; rm -rf "$PREFIX" "$WORK"
+fi
 
 mkdir -p "$DL" "$WORK" "$PREFIX"
 export CFLAGS="-O2"
 export CXXFLAGS="-O2"
 
-fetch() { # url fichero
-  [[ -f "$DL/$2" ]] || curl -fL --retry 3 -o "$DL/$2" "$1"
+fetch() { # url fichero  (para GNU prueba también el espejo)
+  [[ -f "$DL/$2" ]] && return
+  curl -fL --retry 3 -o "$DL/$2" "$1" \
+    || curl -fL --retry 3 -o "$DL/$2" "${1/ftp.gnu.org\/gnu/ftpmirror.gnu.org}"
 }
 
 unpack() { # fichero dir
@@ -64,4 +70,5 @@ if [[ ! -f "$PREFIX/lib/libflint.a" ]]; then
   emmake make install
 fi
 
+echo "$WANT" > "$STAMP"
 echo "deps OK:"; ls -la "$PREFIX/lib"/*.a

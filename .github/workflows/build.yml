@@ -1,0 +1,116 @@
+# Compila Singular y sus dependencias a WebAssembly, lo prueba (node + Chrome)
+# y publica la web en GitHub Pages.
+#
+# - push a main / a mano: compila, prueba y publica.
+# - pull request: compila y prueba (no publica).
+# - workflow_call: lo usa update.yml para probar una actualización antes de publicarla.
+#
+# Las dependencias y el árbol de compilación de Singular se guardan en la caché de
+# Actions: si no cambian las versiones, solo se vuelve a enlazar (unos minutos).
+name: Compilar, probar y publicar
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: Rama o commit que compilar
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ inputs.ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Claves de caché
+        id: keys
+        run: |
+          source versions.env
+          deps="$EMSDK_V-gmp$GMP_V-mpfr$MPFR_V-flint$FLINT_V"
+          echo "emcache=emcache-$EMSDK_V" >> "$GITHUB_OUTPUT"
+          echo "deps=deps-$deps-${{ hashFiles('build/deps.sh', 'build/Dockerfile') }}" >> "$GITHUB_OUTPUT"
+          echo "singular=singular-$SINGULAR_TAG-$deps-${{ hashFiles('build/singular.sh', 'build/Dockerfile') }}" >> "$GITHUB_OUTPUT"
+
+      - name: Caché de emscripten (bibliotecas del sistema)
+        uses: actions/cache@v4
+        with:
+          path: extern/emcache
+          key: ${{ steps.keys.outputs.emcache }}
+
+      - name: Caché de dependencias (GMP, MPFR, FLINT)
+        uses: actions/cache@v4
+        with:
+          path: extern/prefix
+          key: ${{ steps.keys.outputs.deps }}
+
+      - name: Caché de Singular (fuente y objetos)
+        uses: actions/cache@v4
+        with:
+          path: |
+            extern/Singular
+            extern/work/singular
+          key: ${{ steps.keys.outputs.singular }}
+
+      - name: Dependencias → wasm
+        run: build/run.sh deps.sh
+
+      - name: Singular → wasm
+        run: build/run.sh singular.sh 2>&1 | tee singular.log | grep -E "^(FALTA|em\+\+: error|wasm-ld: error.*glue)" || true; test -f dist/singular.wasm
+
+      - name: Montar la web
+        run: build/site.sh
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Pruebas
+        env:
+          CHROME: /usr/bin/google-chrome
+        run: |
+          npm ci
+          npm test
+
+      - name: Guardar el registro si falla
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: registro-compilacion
+          path: singular.log
+          if-no-files-found: ignore
+
+      - name: Subir la web
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    # Solo en push a main o lanzado a mano; update.yml publica por su cuenta.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

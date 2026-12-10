@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 jmnu4245 — https://github.com/jmnu4245/singular-web
 // Cuaderno de Singular en el navegador.
 'use strict';
 
@@ -324,7 +326,7 @@ $('#b-new').onclick = () => {
   history.replaceState(null, '', location.pathname);
   loadNotebook({ cells: [{ cell_type: 'code', source: 'ring r = 0,(x,y,z),dp;\nideal I = x2-y, y3-z;\nstd(I);' }] }, 'cuaderno');
 };
-$('#b-runall').onclick = () => cells.filter((c) => c.type === 'code').forEach(runCell);
+$('#b-runall').onclick = () => runAll();
 $('#b-stop').onclick = () => kernel.restart();
 $('#b-restart').onclick = () => kernel.restart();
 $('#b-addcode').onclick = () => focusCell(insertCell(newCell('code'), cells.length));
@@ -334,28 +336,115 @@ function confirmLoss() {
   return cells.every((c) => !c.src.trim()) || window.confirm('Se perderá el cuaderno actual (descárgalo antes si lo quieres). ¿Seguir?');
 }
 
+/* ---------------- Enlaces (todo en el cliente) ----------------
+ *
+ *   ?nb=<url>           abre un .ipynb (vale un enlace normal de GitHub o gist)
+ *   ?code=<texto>       abre un cuaderno con ese código (también #code=…)
+ *   #nb=<comprimido>    cuaderno entero dentro del enlace (botón «Enlace»)
+ *   &run=1              ejecuta todas las celdas al cargar
+ *
+ * Lo que va tras «#» no llega nunca al servidor.
+ */
+
+// github.com/u/r/blob/rama/x.ipynb  → raw.githubusercontent.com/u/r/rama/x.ipynb
+function rawUrl(u) {
+  const m = u.match(/^https:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/(.+)$/);
+  if (m) return `https://raw.githubusercontent.com/${m[1]}/${m[2]}/${m[3]}`;
+  const g = u.match(/^https:\/\/gist\.github\.com\/([^/]+)\/([0-9a-f]+)\/?$/);
+  if (g) return `https://gist.githubusercontent.com/${g[1]}/${g[2]}/raw`;
+  return u;
+}
+
+const b64url = {
+  enc: (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''),
+  dec: (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)),
+};
+async function pipe(bytes, stream) {
+  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+}
+async function packNotebook() {
+  // Solo el código y el texto (sin salidas): el enlace queda corto.
+  const slim = { n: nbName, c: cells.map((c) => [c.type === 'code' ? 'c' : 'm', c.src]) };
+  const bytes = await pipe(new TextEncoder().encode(JSON.stringify(slim)), new CompressionStream('deflate-raw'));
+  return b64url.enc(bytes);
+}
+async function unpackNotebook(s) {
+  const json = new TextDecoder().decode(await pipe(b64url.dec(s), new DecompressionStream('deflate-raw')));
+  const slim = JSON.parse(json);
+  return { name: slim.n, nb: { cells: slim.c.map(([t, src]) => ({ cell_type: t === 'c' ? 'code' : 'markdown', source: src })) } };
+}
+
+$('#b-link').onclick = async () => {
+  const url = location.origin + location.pathname + '#nb=' + await packNotebook();
+  history.replaceState(null, '', url);
+  try { await navigator.clipboard.writeText(url); flashStatus('enlace copiado'); }
+  catch (_) { flashStatus('enlace en la barra de direcciones'); }
+};
+function flashStatus(t) {
+  const prev = [statusEl.className, statusEl.textContent];
+  setStatus('ready', t);
+  setTimeout(() => { if (statusEl.textContent === t) setStatus(...prev); }, 2500);
+}
+
+function runAll() { cells.filter((c) => c.type === 'code').forEach(runCell); }
+
+// Otra página puede abrir esta en una ventana y mandarle un cuaderno:
+//   w = window.open('https://…/singular-web/');
+//   w.postMessage({ singular: 'load', notebook: {...ipynb...}, name: 'x', run: true }, '*');
+window.addEventListener('message', (e) => {
+  const m = e.data;
+  if (!m || m.singular !== 'load' || !m.notebook) return;
+  loadNotebook(m.notebook, m.name || 'cuaderno');
+  if (m.run) runAll();
+});
+
+function errorNotebook(msg) {
+  loadNotebook({ cells: [{ cell_type: 'markdown', source: `**No se pudo abrir el cuaderno.**\n\n${msg}` }] }, 'error');
+}
+
 /* ---------------- Arranque ---------------- */
+
+async function fromUrl() {
+  const q = new URLSearchParams(location.search);
+  const h = new URLSearchParams(location.hash.slice(1));
+  const run = q.get('run') || h.get('run');
+  let loaded = true;
+  if (h.get('nb')) {
+    try { const { nb, name } = await unpackNotebook(h.get('nb')); loadNotebook(nb, name); }
+    catch (e) { errorNotebook('El enlace está incompleto o dañado.'); return true; }
+  } else if (q.get('code') || h.get('code')) {
+    loadNotebook({ cells: [{ cell_type: 'code', source: q.get('code') || h.get('code') }] }, 'cuaderno');
+  } else if (q.get('nb')) {
+    const url = rawUrl(q.get('nb'));
+    try {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+      const text = await r.text();
+      const name = decodeURIComponent(url.split('/').pop().split('?')[0]).replace(/\.ipynb$/, '');
+      if (/^\s*\{/.test(text)) loadNotebook(JSON.parse(text), name);
+      else loadNotebook({ cells: [{ cell_type: 'code', source: text }] }, name); // .sing / texto
+    } catch (e) {
+      errorNotebook(`\`${url}\`: ${e.message}. El servidor tiene que permitir CORS (GitHub raw, gist y GitHub Pages lo permiten).`);
+      return true;
+    }
+  } else loaded = false;
+  if (loaded && run && run !== '0') runAll();
+  return loaded;
+}
 
 async function boot() {
   kernel.start();
-  const params = new URLSearchParams(location.search);
-  const url = params.get('nb');
-  if (url) {
-    try {
-      const r = await fetch(url);
-      if (!r.ok) throw new Error(r.status + ' ' + r.statusText);
-      loadNotebook(await r.json(), decodeURIComponent(url.split('/').pop()).replace(/\.ipynb$/, ''));
-      return;
-    } catch (e) {
-      setStatus('error', 'no se pudo abrir el cuaderno: ' + e.message);
-    }
-  }
+  fetch('versions.json').then((r) => r.json()).then((v) => {
+    const sing = v.SINGULAR_TAG.replace(/^Release-/, '').replace(/-/g, '.');
+    $('#versions').textContent = `Singular ${sing} · FLINT ${v.FLINT_V} · GMP ${v.GMP_V} · compilado ${v.BUILT}`;
+  }).catch(() => {});
+  if (await fromUrl()) return;
   const saved = localStorage.getItem(STORE);
   if (saved) {
     try { const s = JSON.parse(saved); loadNotebook(s.nb, s.name); return; } catch (_) {}
   }
   loadNotebook({ cells: [
-    { cell_type: 'markdown', source: '# Singular en el navegador\n\nEscribe código de Singular y pulsa **Mayús+Intro**. Puedes abrir un `.ipynb` de Jupyter con **Abrir**.' },
+    { cell_type: 'markdown', source: '# Singular en el navegador\n\nEscribe código de Singular y pulsa **Mayús+Intro**. Puedes abrir un `.ipynb` de Jupyter con **Abrir**, o compartir el cuaderno con **Enlace**.' },
     { cell_type: 'code', source: 'ring r = 0,(x,y,z),ds;\npoly f = x2+y3+z5;\nvdim(std(jacob(f)));   // numero de Milnor' },
   ] }, 'bienvenida');
 }

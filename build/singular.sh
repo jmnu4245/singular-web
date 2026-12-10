@@ -16,8 +16,23 @@ MODULES="syzextra,customstd,subsets,freealgebra,partialgb,interval,loctriv"
 EH="-fwasm-exceptions -sSUPPORT_LONGJMP=wasm"
 OPT="${OPT:--O2}"
 
+source "$ROOT/versions.env"
+
+# Fuente de Singular en la etiqueta pedida (se vuelve a clonar si cambia).
+if [[ "$(cat "$SRC/.sw-tag" 2>/dev/null)" != "$SINGULAR_TAG" ]]; then
+  rm -rf "$SRC" "$B"
+  git clone -q --depth 1 --branch "$SINGULAR_TAG" https://github.com/Singular/Singular.git "$SRC"
+  (cd "$SRC" && ./autogen.sh >/dev/null)
+  echo "$SINGULAR_TAG" > "$SRC/.sw-tag"
+fi
+
+# Recompilar Singular desde cero si cambian Singular, las dependencias o emsdk.
+WANT="singular=$SINGULAR_TAG $(cat "$PREFIX/.versions")"
+if [[ "$(cat "$B/.sw-build" 2>/dev/null)" != "$WANT" ]]; then rm -rf "$B"; fi
+
 mkdir -p "$B" "$OUT"
 cd "$B"
+echo "$WANT" > .sw-build
 
 if [[ ! -f config.status ]]; then
   emconfigure "$SRC/configure" \
