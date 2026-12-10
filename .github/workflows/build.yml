@@ -70,7 +70,12 @@ jobs:
         run: build/run.sh deps.sh
 
       - name: Singular → wasm
-        run: build/run.sh singular.sh 2>&1 | tee singular.log | grep -E "^(FALTA|em\+\+: error|wasm-ld: error.*glue)" || true; test -f dist/singular.wasm
+        # El ejecutable de autotools no enlaza (no lo usamos): los errores que
+        # importan son los del enlace final, que deja dist/singular.wasm.
+        run: |
+          build/run.sh singular.sh > singular.log 2>&1 || true
+          tail -5 singular.log
+          test -f dist/singular.wasm
 
       - name: Montar la web
         run: build/site.sh
